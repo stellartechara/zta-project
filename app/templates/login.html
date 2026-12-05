@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>Login — ZTA Monitor</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background: #0d1117;
+      color: #e6edf3;
+      font: 15px system-ui, sans-serif;
+    }
+    main {
+      width: min(92vw, 380px);
+      padding: 28px;
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 12px;
+    }
+    h1 { margin: 0 0 8px; font-size: 22px; }
+    p { margin: 0 0 22px; color: #8b949e; }
+    label { display: block; margin: 14px 0 6px; }
+    input {
+      width: 100%;
+      padding: 10px;
+      border: 1px solid #30363d;
+      border-radius: 6px;
+      background: #0d1117;
+      color: inherit;
+    }
+    button {
+      width: 100%;
+      margin-top: 20px;
+      padding: 10px;
+      border: 0;
+      border-radius: 6px;
+      background: #58a6ff;
+      color: #0d1117;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .error { color: #f85149; margin-top: 14px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>ZTA Monitor</h1>
+    <p>Masuk untuk membuka dashboard keamanan.</p>
+    <form method="post" action="{{ url_for('login') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label for="username">Username</label>
+      <input id="username" name="username" autocomplete="username" required autofocus>
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password"
+             autocomplete="current-password" required>
+      <button type="submit">Masuk</button>
+      {% if error %}<div class="error" role="alert">{{ error }}</div>{% endif %}
+    </form>
+  </main>
+</body>
+</html>

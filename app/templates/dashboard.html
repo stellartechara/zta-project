@@ -1,0 +1,1127 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>ZTA Monitor | Pemantauan Keamanan</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #0b1220;
+      --bg2:       #111c2e;
+      --bg3:       #19273c;
+      --border:    #293951;
+      --text:      #e7eef8;
+      --muted:     #91a0b5;
+      --blue:      #73aaff;
+      --green:     #45c78a;
+      --yellow:    #efbb55;
+      --red:       #ff737b;
+      --purple:    #c2a0ff;
+      --pink:      #f58fc1;
+      --orange:    #ffad70;
+      --radius:    12px;
+      --font-mono: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      font-size: 14px;
+    }
+
+    .layout { display: flex; min-height: 100vh; }
+
+    /* ─── SIDEBAR ─────────────────────────────────────────────────── */
+    .sidebar {
+      width: 220px;
+      background: var(--bg2);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      position: fixed;
+      top: 0; left: 0; bottom: 0;
+      z-index: 100;
+    }
+    .sidebar-logo {
+      padding: 20px 16px 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand-lockup { display: flex; align-items: center; gap: 10px; }
+    .brand-mark {
+      display: grid; place-items: center; width: 34px; height: 34px;
+      border-radius: 10px; background: rgba(115,170,255,.14);
+      border: 1px solid rgba(115,170,255,.25);
+      color: var(--blue); font-size: 12px; font-weight: 800; letter-spacing: -.5px;
+    }
+    .sidebar-logo .logo-text {
+      font-size: 16px; font-weight: 700;
+      color: var(--text); letter-spacing: -0.3px;
+    }
+    .sidebar-logo .logo-sub {
+      font-size: 11px; color: var(--muted); margin: 3px 0 0 44px;
+    }
+    .sidebar-nav { flex: 1; padding: 12px 8px; overflow-y: auto; }
+    .nav-section-label {
+      font-size: 10px; font-weight: 600; color: var(--muted);
+      text-transform: uppercase; letter-spacing: 1px;
+      padding: 8px 8px 4px;
+    }
+    .nav-item {
+      display: flex; align-items: center; gap: 8px;
+      padding: 8px 10px; border-radius: 6px; color: var(--muted);
+      cursor: pointer; transition: all 0.15s; margin-bottom: 2px;
+      text-decoration: none; font-size: 13px;
+    }
+    .nav-item:hover, .nav-item.active {
+      background: var(--bg3); color: var(--text);
+    }
+    .nav-icon { width: 16px; height: 16px; opacity: 0.7; }
+    .sidebar-footer {
+      padding: 12px 16px; border-top: 1px solid var(--border);
+      font-size: 11px; color: var(--muted);
+    }
+
+    /* ─── MAIN ────────────────────────────────────────────────────── */
+    .main { margin-left: 220px; flex: 1; display: flex; flex-direction: column; }
+
+    /* ─── TOPBAR ──────────────────────────────────────────────────── */
+    .topbar {
+      background: rgba(17,28,46,.94); border-bottom: 1px solid var(--border);
+      padding: 12px 24px; display: flex; align-items: center;
+      justify-content: space-between; position: sticky; top: 0; z-index: 90;
+      backdrop-filter: blur(12px);
+    }
+    .topbar-title { font-size: 14px; font-weight: 600; color: var(--text); }
+    .topbar-right { display: flex; align-items: center; gap: 12px; }
+    .status-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 4px 10px; border-radius: 20px;
+      font-size: 11px; font-weight: 500;
+    }
+    .status-pill.ok   { background: rgba(63,185,80,.15); color: var(--green); border: 1px solid rgba(63,185,80,.3); }
+    .status-pill.warn { background: rgba(210,153,34,.15); color: var(--yellow); border: 1px solid rgba(210,153,34,.3); }
+    .status-pill.err  { background: rgba(248,81,73,.15); color: var(--red); border: 1px solid rgba(248,81,73,.3); }
+    .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+    .dot.pulse { animation: pulse 1.5s infinite; }
+    @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.4; } }
+    .topbar-time { font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
+
+    /* ─── CONTENT ─────────────────────────────────────────────────── */
+    .content { width: 100%; max-width: 1800px; margin: 0 auto; padding: 24px; }
+    .page-heading { margin-bottom: 20px; }
+    .page-heading h1 { font-size: 22px; letter-spacing: -.4px; margin-bottom: 5px; }
+    .page-heading p { color: var(--muted); font-size: 13px; }
+
+    /* ─── STAT CARDS ──────────────────────────────────────────────── */
+    .stat-grid {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 12px; margin-bottom: 20px;
+    }
+    .stat-card {
+      background: var(--bg2); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 16px;
+      position: relative; overflow: hidden;
+      transition: border-color .15s, transform .15s;
+    }
+    .stat-card:hover { border-color: #3b5271; transform: translateY(-1px); }
+    .stat-card::before {
+      content: ''; position: absolute; top: 0; left: 0; right: 0;
+      height: 2px; background: var(--accent, var(--blue));
+    }
+    .stat-label {
+      font-size: 11px; color: var(--muted);
+      text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px;
+    }
+    .stat-value {
+      font-size: 28px; font-weight: 700;
+      font-family: var(--font-mono);
+      color: var(--accent, var(--blue)); line-height: 1;
+    }
+    .stat-sub { font-size: 11px; color: var(--muted); margin-top: 4px; }
+
+    /* ─── GRIDS ───────────────────────────────────────────────────── */
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+    .grid-3 { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; margin-bottom: 16px; }
+
+    /* ─── CARD ────────────────────────────────────────────────────── */
+    .card {
+      background: var(--bg2); border: 1px solid var(--border);
+      border-radius: var(--radius); overflow: hidden;
+      box-shadow: 0 8px 24px rgba(0,0,0,.08);
+    }
+    .card-header {
+      padding: 12px 16px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .card-title { font-size: 13px; font-weight: 600; color: var(--text); }
+    .card-body { padding: 16px; }
+
+    /* ─── ALERT LIST ──────────────────────────────────────────────── */
+    .alert-list { max-height: 380px; overflow-y: auto; }
+    .alert-item {
+      display: flex; align-items: flex-start; gap: 10px;
+      padding: 10px 16px; border-bottom: 1px solid var(--border);
+    }
+    .alert-item:last-child { border-bottom: none; }
+    .alert-dot { width: 8px; height: 8px; border-radius: 50%; margin-top: 4px; flex-shrink: 0; }
+    .alert-meta { flex: 1; min-width: 0; }
+    .alert-type { font-size: 12px; font-weight: 600; margin-bottom: 2px; }
+    .alert-detail { font-size: 11px; color: var(--muted); font-family: var(--font-mono); }
+    .alert-time { font-size: 10px; color: var(--muted); white-space: nowrap; }
+    .alert-badge {
+      font-size: 10px; padding: 2px 6px; border-radius: 4px;
+      background: rgba(248,81,73,.15); color: var(--red);
+      border: 1px solid rgba(248,81,73,.3); white-space: nowrap;
+    }
+    .alert-badge.pending {
+      background: rgba(210,153,34,.15); color: var(--yellow);
+      border: 1px solid rgba(210,153,34,.3);
+    }
+    .alert-badge.block {
+      background: rgba(248,81,73,.15); color: var(--red);
+      border: 1px solid rgba(248,81,73,.3);
+    }
+    .alert-badge.alert_only {
+      background: rgba(88,166,255,.15); color: var(--blue);
+      border: 1px solid rgba(88,166,255,.3);
+    }
+
+    /* ─── TABLE ───────────────────────────────────────────────────── */
+    .tbl { width: 100%; border-collapse: collapse; }
+    .tbl th {
+      text-align: left; padding: 8px 12px; font-size: 11px;
+      color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px;
+      border-bottom: 1px solid var(--border);
+    }
+    .tbl td {
+      padding: 8px 12px; font-size: 12px;
+      border-bottom: 1px solid var(--border); vertical-align: middle;
+    }
+    .tbl tr:last-child td { border-bottom: none; }
+    .tbl tr:hover td { background: var(--bg3); }
+
+    /* ─── PROGRESS BAR ────────────────────────────────────────────── */
+    .progress-wrap {
+      display: flex; align-items: center; gap: 6px;
+    }
+    .progress-bar {
+      flex: 1; background: var(--bg3);
+      border-radius: 4px; height: 6px;
+    }
+    .progress-fill {
+      height: 6px; border-radius: 4px;
+      background: var(--yellow);
+    }
+    .progress-label {
+      font-size: 11px; color: var(--yellow);
+      font-family: var(--font-mono); white-space: nowrap;
+    }
+
+    /* ─── BADGES ──────────────────────────────────────────────────── */
+    .badge {
+      display: inline-block; padding: 2px 7px;
+      border-radius: 4px; font-size: 10px; font-weight: 600;
+    }
+    .badge-green  { background: rgba(63,185,80,.15); color: var(--green); }
+    .badge-red    { background: rgba(248,81,73,.15); color: var(--red); }
+    .badge-yellow { background: rgba(210,153,34,.15); color: var(--yellow); }
+    .badge-blue   { background: rgba(88,166,255,.15); color: var(--blue); }
+    .badge-orange { background: rgba(255,166,87,.15); color: var(--orange); }
+    .badge-gray   { background: var(--bg3); color: var(--muted); }
+
+    /* ─── BUTTONS ─────────────────────────────────────────────────── */
+    .btn {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 6px 12px; border-radius: 6px; font-size: 12px;
+      font-weight: 500; cursor: pointer; border: 1px solid transparent;
+      transition: all 0.15s;
+    }
+    .btn:focus-visible, .nav-item:focus-visible, .inp:focus-visible {
+      outline: 2px solid var(--blue); outline-offset: 2px;
+    }
+    .btn-primary { background: var(--blue); color: #0d1117; border-color: var(--blue); }
+    .btn-primary:hover { opacity: 0.85; }
+    .btn-danger  { background: rgba(248,81,73,.15); color: var(--red); border-color: rgba(248,81,73,.3); }
+    .btn-danger:hover  { background: rgba(248,81,73,.25); }
+    .btn-warning { background: rgba(210,153,34,.15); color: var(--yellow); border-color: rgba(210,153,34,.3); }
+    .btn-warning:hover { background: rgba(210,153,34,.25); }
+    .btn-ghost   { background: transparent; color: var(--muted); border-color: var(--border); }
+    .btn-ghost:hover   { background: var(--bg3); color: var(--text); }
+    .btn-sm { padding: 3px 8px; font-size: 11px; }
+
+    /* ─── FORM ────────────────────────────────────────────────────── */
+    .form-row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+    .inp {
+      background: var(--bg3); border: 1px solid var(--border);
+      border-radius: 6px; color: var(--text); padding: 6px 10px;
+      font-size: 12px; flex: 1; font-family: var(--font-mono);
+    }
+    .inp:focus { border-color: var(--blue); }
+    .inp::placeholder { color: var(--muted); }
+
+    /* ─── UPLOAD ZONE ─────────────────────────────────────────────── */
+    .upload-zone {
+      border: 2px dashed var(--border); border-radius: var(--radius);
+      padding: 24px; text-align: center; cursor: pointer;
+      transition: all 0.2s; color: var(--muted);
+    }
+    .upload-zone:hover { border-color: var(--blue); color: var(--blue); }
+
+    /* ─── CHART ───────────────────────────────────────────────────── */
+    .chart-wrap { position: relative; height: 220px; }
+
+    /* ─── MITRE TAG ───────────────────────────────────────────────── */
+    .mitre-tag {
+      font-family: var(--font-mono); font-size: 10px; padding: 2px 6px;
+      border-radius: 3px; background: rgba(88,166,255,.1); color: var(--blue);
+      border: 1px solid rgba(88,166,255,.2);
+    }
+
+    /* ─── EMPTY STATE ─────────────────────────────────────────────── */
+    .empty { text-align: center; padding: 32px; color: var(--muted); font-size: 13px; }
+
+    /* ─── TOAST ───────────────────────────────────────────────────── */
+    #toast-container {
+      position: fixed; bottom: 20px; right: 20px;
+      z-index: 9999; display: flex; flex-direction: column; gap: 8px;
+    }
+    .toast {
+      background: var(--bg2); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 10px 14px;
+      font-size: 12px; min-width: 250px;
+      box-shadow: 0 4px 20px rgba(0,0,0,.4);
+      animation: slideIn 0.2s ease;
+    }
+    .toast.success { border-left: 3px solid var(--green); }
+    .toast.error   { border-left: 3px solid var(--red); }
+    .toast.info    { border-left: 3px solid var(--blue); }
+    .toast.warning { border-left: 3px solid var(--yellow); }
+    @keyframes slideIn {
+      from { transform: translateX(20px); opacity: 0; }
+      to   { transform: translateX(0);    opacity: 1; }
+    }
+
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+    @media (max-width: 1200px) {
+      .stat-grid { grid-template-columns: repeat(3, 1fr); }
+      .grid-2, .grid-3 { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 800px) {
+      .layout { display: block; }
+      .sidebar {
+        position: static; width: 100%; border-right: 0;
+        border-bottom: 1px solid var(--border);
+      }
+      .sidebar-logo { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; }
+      .sidebar-logo .logo-sub { display: none; }
+      .sidebar-logo form { margin: 0 !important; }
+      .sidebar-nav { display: flex; gap: 4px; padding: 8px 12px; overflow-x: auto; }
+      .nav-section-label { display: none; }
+      .nav-item { flex: 0 0 auto; margin: 0; }
+      .sidebar-footer { display: none; }
+      .main { margin-left: 0; }
+      .topbar { align-items: flex-start; gap: 10px; padding: 12px 16px; }
+      .topbar-right { flex-wrap: wrap; justify-content: flex-end; }
+      .content { padding: 20px 16px; }
+    }
+    @media (max-width: 560px) {
+      .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+      .stat-card { padding: 13px; }
+      .stat-value { font-size: 24px; }
+      .topbar { position: static; flex-direction: column; }
+      .topbar-right { justify-content: flex-start; gap: 7px; }
+      .topbar-time { width: 100%; }
+      .page-heading h1 { font-size: 20px; }
+      .card-header { gap: 8px; align-items: flex-start; }
+      .form-row { align-items: stretch; }
+      .alert-item { padding: 10px 12px; }
+      #toast-container { left: 12px; right: 12px; bottom: 12px; }
+      .toast { min-width: 0; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
+    }
+  </style>
+</head>
+<body>
+<div class="layout">
+
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <div class="sidebar-logo">
+      <div>
+        <div class="brand-lockup">
+          <span class="brand-mark" aria-hidden="true">ZT</span>
+          <span class="logo-text">ZTA Monitor</span>
+        </div>
+        <div class="logo-sub">Pemantauan keamanan jaringan</div>
+      </div>
+      <form action="{{ url_for('logout') }}" method="post" style="margin-top:10px">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button class="btn btn-ghost btn-sm" type="submit">Keluar</button>
+      </form>
+    </div>
+    <nav class="sidebar-nav">
+      <div class="nav-section-label">Pemantauan</div>
+      <a class="nav-item active" href="#overview">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/>
+          <rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/>
+        </svg>Ikhtisar
+      </a>
+      <a class="nav-item" href="#alerts">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
+          <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+        </svg>Alert
+      </a>
+      <a class="nav-item" href="#pending">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="10"/>
+          <polyline points="12 6 12 12 16 14"/>
+        </svg>Perlu Ditinjau
+      </a>
+      <a class="nav-item" href="#blocked">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="10"/>
+          <line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/>
+        </svg>Isolasi Aktif
+      </a>
+      <div class="nav-section-label" style="margin-top:12px">Infrastruktur</div>
+      <a class="nav-item" href="#instances">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/>
+        </svg>Instance
+      </a>
+      <a class="nav-item" href="#secgroups">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+        </svg>Security Groups
+      </a>
+      <div class="nav-section-label" style="margin-top:12px">Analisis</div>
+      <a class="nav-item" href="#detect-manual">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+        </svg>Deteksi Manual
+      </a>
+      <a class="nav-item" href="#upload-csv">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <polyline points="16 16 12 12 8 16"/>
+          <line x1="12" y1="12" x2="12" y2="21"/>
+          <path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3"/>
+        </svg>Impor CSV
+      </a>
+    </nav>
+    <div class="sidebar-footer">
+      Platform pemantauan keamanan jaringan
+    </div>
+  </aside>
+
+  <!-- MAIN -->
+  <main class="main">
+    <!-- TOPBAR -->
+    <div class="topbar">
+      <div class="topbar-title">Pemantauan keamanan jaringan</div>
+      <div class="topbar-right">
+        {% if model_loaded %}
+        <span class="status-pill ok"><span class="dot pulse"></span>Model deteksi aktif</span>
+        {% else %}
+        <span class="status-pill warn"><span class="dot"></span>Model belum dimuat</span>
+        {% endif %}
+        {% if openstack_ok %}
+        <span class="status-pill ok"><span class="dot pulse"></span>OpenStack terhubung</span>
+        {% else %}
+        <span class="status-pill err"><span class="dot"></span>OpenStack tidak terhubung</span>
+        {% endif %}
+        <span class="topbar-time" id="clock">{{ now }}</span>
+      </div>
+    </div>
+
+    <!-- CONTENT -->
+    <div class="content">
+      <header class="page-heading">
+        <h1>Ikhtisar operasional</h1>
+        <p>Pantau aktivitas jaringan, tinjau anomali, dan kelola kebijakan keamanan.</p>
+      </header>
+
+      <!-- STAT CARDS -->
+      <div class="stat-grid" id="overview">
+        <div class="stat-card" style="--accent: var(--blue)">
+          <div class="stat-label">Total Dianalisis</div>
+          <div class="stat-value" id="st-analyzed">{{ summary.total_analyzed }}</div>
+          <div class="stat-sub">aliran trafik</div>
+        </div>
+        <div class="stat-card" style="--accent: var(--red)">
+          <div class="stat-label">Total Anomali</div>
+          <div class="stat-value" id="st-anomalies">{{ summary.total_anomalies }}</div>
+          <div class="stat-sub">terdeteksi</div>
+        </div>
+        <div class="stat-card" style="--accent: var(--green)">
+          <div class="stat-label">Trafik Normal</div>
+          <div class="stat-value" id="st-normal">{{ summary.total_normal }}</div>
+          <div class="stat-sub">dicatat &amp; dipantau</div>
+        </div>
+        <div class="stat-card" style="--accent: var(--orange)">
+          <div class="stat-label">Menunggu tinjauan</div>
+          <div class="stat-value" id="st-pending">{{ summary.total_pending }}</div>
+          <div class="stat-sub">perlu keputusan manual</div>
+        </div>
+        <div class="stat-card" style="--accent: var(--yellow)">
+          <div class="stat-label">IP Diblokir</div>
+          <div class="stat-value" id="st-blocked">{{ summary.total_blocked }}</div>
+          <div class="stat-sub">aktif saat ini</div>
+        </div>
+        <div class="stat-card" style="--accent: var(--green)">
+          <div class="stat-label">Proporsi anomali</div>
+          <div class="stat-value" id="st-rate">
+            {% if summary.total_analyzed > 0 %}
+              {{ "%.1f"|format(summary.total_anomalies / summary.total_analyzed * 100) }}%
+            {% else %}0%{% endif %}
+          </div>
+          <div class="stat-sub">dari seluruh trafik</div>
+        </div>
+      </div>
+
+      <!-- ROW 1: Alert List + Chart -->
+      <div class="grid-3" id="alerts">
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">Alert terbaru</span>
+            <div style="display:flex;gap:6px">
+              <a href="/api/export-alerts" class="btn btn-ghost btn-sm">Unduh CSV</a>
+              <button class="btn btn-ghost btn-sm" onclick="loadAlerts()">Muat ulang</button>
+            </div>
+          </div>
+          <div class="card-body" style="padding:0">
+            <div class="alert-list" id="alert-list">
+              {% if summary.recent_alerts %}
+                {% for a in summary.recent_alerts %}
+                <div class="alert-item">
+                  <div class="alert-dot" style="background:{{ a.color }};margin-top:5px"></div>
+                  <div class="alert-meta">
+                    <div class="alert-type" style="color:{{ a.color }}">{{ a.attack_type }}</div>
+                    <div class="alert-detail">
+                      {{ a.src_ip }}
+                      {% if a.mitre %} · <span class="mitre-tag">{{ a.mitre }}</span>{% endif %}
+                    </div>
+                    {% if a.confidence %}
+                    <div class="alert-detail" style="margin-top:2px">
+                      Keyakinan: {{ a.confidence }}% · Lapisan: {{ a.layer }}
+                    </div>
+                    {% endif %}
+                  </div>
+                  <div style="text-align:right">
+                    <div class="alert-badge {{ a.action }}">
+                      {% if a.action == 'block' %}ISOLASI OTOMATIS
+                      {% elif a.action == 'pending' %}TINJAU
+                      {% else %}ALERT{% endif %}
+                    </div>
+                    <div class="alert-time" style="margin-top:4px">
+                      {{ a.timestamp[:19].replace('T',' ') if a.timestamp else '-' }}
+                    </div>
+                  </div>
+                </div>
+                {% endfor %}
+              {% else %}
+              <div class="empty">Belum ada alert.<br>Sistem sedang memantau trafik jaringan.</div>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+
+        <!-- Chart -->
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">Distribusi anomali</span>
+          </div>
+          <div class="card-body">
+            <div class="chart-wrap">
+              <canvas id="attackChart"></canvas>
+            </div>
+            <div id="attack-legend" style="margin-top:12px"></div>
+            {% if summary.model_loaded %}
+            <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border);font-size:11px;color:var(--muted)">
+              Ambang IF: <span style="font-family:var(--font-mono);color:var(--blue)">{{ summary.if_threshold }}</span>
+              · Fitur: <span style="color:var(--blue)">{{ summary.feature_count }}</span>
+            </div>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+
+      <!-- ROW 2: Pending Review -->
+      <div class="card" id="pending" style="margin-bottom:16px">
+        <div class="card-header">
+          <span class="card-title">Perlu ditinjau <span style="font-size:11px;color:var(--muted);font-weight:400">(keyakinan 60–80%)</span></span>
+          <span class="badge badge-yellow" id="pending-count">{{ summary.pending_ips|length }}</span>
+        </div>
+        <div style="overflow-x:auto;max-height:280px;overflow-y:auto">
+          {% if summary.pending_ips %}
+          <table class="tbl">
+            <thead>
+              <tr>
+                <th>Alamat IP</th><th>Jenis anomali</th>
+                <th>Keyakinan</th><th>Waktu</th><th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="pending-table">
+              {% for ip, info in summary.pending_ips.items() %}
+              <tr>
+                <td style="font-family:var(--font-mono)">{{ ip }}</td>
+                <td><span class="badge badge-yellow">{{ info.reason }}</span></td>
+                <td>
+                  <div class="progress-wrap">
+                    <div class="progress-bar">
+                      <div class="progress-fill" style="width:{{ info.confidence }}%"></div>
+                    </div>
+                    <span class="progress-label">{{ info.confidence }}%</span>
+                  </div>
+                </td>
+                <td style="font-size:11px;color:var(--muted)">
+                  {{ info.time[:19].replace('T',' ') }}
+                </td>
+                <td>
+                  <div style="display:flex;gap:4px">
+                    <button class="btn btn-danger btn-sm"
+                            onclick="blockFromPending('{{ ip }}','{{ info.reason }}')">
+                      Blokir
+                    </button>
+                    <button class="btn btn-ghost btn-sm"
+                            onclick="ignorePending('{{ ip }}')">
+                      ✓ Abaikan
+                    </button>
+                  </div>
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+          {% else %}
+          <div class="empty">Tidak ada IP yang perlu direview.</div>
+          {% endif %}
+        </div>
+      </div>
+
+      <!-- ROW 3: Blocked IPs + Manual Block -->
+      <div class="grid-2" id="blocked">
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">Isolasi aktif</span>
+            <span class="badge badge-red" id="blocked-count">{{ summary.blocked_ips|length }}</span>
+          </div>
+          <div style="max-height:280px;overflow-y:auto">
+            {% if summary.blocked_ips %}
+            <table class="tbl">
+              <thead>
+                <tr><th>Alamat IP</th><th>Alasan</th><th>Waktu</th><th>Aksi</th></tr>
+              </thead>
+              <tbody id="blocked-table">
+                {% for ip, info in summary.blocked_ips.items() %}
+                <tr>
+                  <td style="font-family:var(--font-mono)">{{ ip }}</td>
+                  <td><span class="badge badge-red">{{ info.reason }}</span></td>
+                  <td style="font-size:11px;color:var(--muted)">
+                    {{ info.time[:19].replace('T',' ') }}
+                  </td>
+                  <td>
+                    <button class="btn btn-ghost btn-sm" onclick="unblockIP('{{ ip }}')">
+                      Buka Blokir
+                    </button>
+                  </td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+            {% else %}
+            <div class="empty">Tidak ada IP yang diblokir.</div>
+            {% endif %}
+          </div>
+        </div>
+
+        <!-- Manual Block + ZTA Policy -->
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">Isolasi manual</span>
+          </div>
+          <div class="card-body">
+            <div class="form-row">
+              <input class="inp" id="block-ip-input" type="text" placeholder="Contoh: 192.168.1.100"/>
+            </div>
+            <div class="form-row">
+              <input class="inp" id="block-reason-input" type="text" placeholder="Alasan (opsional)"/>
+            </div>
+            <button class="btn btn-danger" style="width:100%;justify-content:center"
+                    onclick="blockIPManual()">
+              Isolasi IP
+            </button>
+
+            <div style="margin-top:16px;padding-top:16px;border-top:1px solid var(--border)">
+              <div class="card-title" style="margin-bottom:10px;font-size:12px">Kebijakan Zero Trust</div>
+              <button class="btn btn-primary" style="width:100%;justify-content:center"
+                      onclick="applyZTAPolicy()">
+                Terapkan kebijakan hak minimum
+              </button>
+              <div style="font-size:11px;color:var(--muted);margin-top:8px">
+                Mengganti Security Group instance berdasarkan peran.<br>
+                SSH hanya untuk admin; akses web dan koneksi keluar mengikuti konfigurasi.
+              </div>
+            </div>
+
+            <div style="margin-top:16px;padding-top:16px;border-top:1px solid var(--border)">
+              <button class="btn btn-ghost" style="width:100%;justify-content:center"
+                      onclick="reloadModels()">
+                Muat ulang model deteksi
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ROW 4: Instances -->
+      <div class="card" id="instances" style="margin-bottom:16px">
+        <div class="card-header">
+          <span class="card-title">Instance OpenStack</span>
+          <button class="btn btn-ghost btn-sm" onclick="location.reload()">Muat ulang</button>
+        </div>
+        <div style="overflow-x:auto">
+          <table class="tbl">
+            <thead>
+              <tr>
+                <th>Nama</th><th>Status</th><th>Alamat IP</th>
+                <th>Security Groups</th><th>Tipe instance</th><th>Dibuat</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% if instances %}
+                {% for inst in instances %}
+                <tr>
+                  <td style="font-weight:600">{{ inst.name }}</td>
+                  <td>
+                    <span class="badge {% if inst.status == 'ACTIVE' %}badge-green{% else %}badge-yellow{% endif %}">
+                      {{ inst.status }}
+                    </span>
+                  </td>
+                  <td style="font-family:var(--font-mono);font-size:11px">
+                    {{ inst.ips | join(', ') or '-' }}
+                  </td>
+                  <td>
+                    {% for sg in inst.security_groups %}
+                    <span class="badge badge-blue">{{ sg }}</span>
+                    {% endfor %}
+                  </td>
+                  <td style="color:var(--muted)">{{ inst.flavor or '-' }}</td>
+                  <td style="font-size:11px;color:var(--muted)">
+                    {{ inst.created[:10] if inst.created else '-' }}
+                  </td>
+                </tr>
+                {% endfor %}
+              {% else %}
+              <tr><td colspan="6" class="empty">
+                {% if openstack_ok %}Tidak ada instance aktif.
+                {% else %}OpenStack tidak terhubung.{% endif %}
+              </td></tr>
+              {% endif %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- ROW 5: Security Groups -->
+      <div class="card" id="secgroups" style="margin-bottom:16px">
+        <div class="card-header">
+          <span class="card-title">Security Groups</span>
+          <button class="btn btn-ghost btn-sm" onclick="location.reload()">Muat ulang</button>
+        </div>
+        <div style="overflow-x:auto">
+          <table class="tbl">
+            <thead>
+              <tr><th>Nama</th><th>Deskripsi</th><th>Jumlah aturan</th><th>ID</th></tr>
+            </thead>
+            <tbody>
+              {% if sec_groups %}
+                {% for sg in sec_groups %}
+                <tr>
+                  <td style="font-weight:600">{{ sg.name }}</td>
+                  <td style="color:var(--muted)">{{ sg.description or '-' }}</td>
+                  <td><span class="badge badge-blue">{{ sg.rules_count }} aturan</span></td>
+                  <td style="font-family:var(--font-mono);font-size:10px;color:var(--muted)">{{ sg.id }}</td>
+                </tr>
+                {% endfor %}
+              {% else %}
+              <tr><td colspan="4" class="empty">
+                {% if openstack_ok %}Tidak ada security group.
+                {% else %}OpenStack tidak terhubung.{% endif %}
+              </td></tr>
+              {% endif %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- ROW 6: Deteksi Manual + Upload CSV -->
+      <div class="grid-2" id="detect-manual">
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">Analisis manual</span>
+          </div>
+          <div class="card-body">
+            <div style="font-size:11px;color:var(--muted);margin-bottom:8px">
+              Masukkan data fitur jaringan dalam format JSON:
+            </div>
+            <textarea id="manual-features" class="inp" rows="6"
+              style="width:100%;resize:vertical;font-size:11px"
+              placeholder='{
+  "Header_Length": 32,
+  "Protocol Type": 6,
+  "Rate": 1000,
+  "syn_flag_number": 50
+}'></textarea>
+            <div class="form-row" style="margin-top:8px">
+              <input class="inp" id="manual-src-ip" type="text" placeholder="IP sumber trafik (wajib)" required/>
+              <button class="btn btn-primary" onclick="detectManual()">Analisis</button>
+            </div>
+            <div id="manual-result" style="margin-top:12px"></div>
+          </div>
+        </div>
+
+        <div class="card" id="upload-csv">
+          <div class="card-header">
+            <span class="card-title">Analisis CSV</span>
+          </div>
+          <div class="card-body">
+            <div style="font-size:11px;color:var(--muted);margin-bottom:12px">
+              Impor file CSV berisi fitur trafik yang didukung model:
+            </div>
+            <div class="upload-zone" onclick="document.getElementById('csv-file').click()">
+              Pilih file CSV untuk dianalisis
+              <div style="font-size:11px;margin-top:4px">Maksimum 10 MB dan 100.000 baris</div>
+            </div>
+            <input type="file" id="csv-file" accept=".csv" style="display:none"
+                   onchange="uploadCSV(this)"/>
+            <div id="upload-result" style="margin-top:12px"></div>
+          </div>
+        </div>
+      </div>
+
+    </div><!-- /content -->
+  </main>
+</div><!-- /layout -->
+
+<div id="toast-container"></div>
+
+<script>
+  // ─── CHART ────────────────────────────────────────────────────────────────
+  const rawChart = {{ chart_data | safe }};
+  let attackChart = null;
+
+  function initChart() {
+    const ctx = document.getElementById('attackChart').getContext('2d');
+    attackChart = new Chart(ctx, {
+      type: 'doughnut',
+      data: {
+        labels: rawChart.labels,
+        datasets: [{
+          data:            rawChart.values,
+          backgroundColor: rawChart.colors.map(c => c + '99'),
+          borderColor:     rawChart.colors,
+          borderWidth:     2,
+        }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: ctx => ` ${ctx.label}: ${ctx.parsed} serangan`
+            }
+          }
+        },
+        cutout: '65%',
+      }
+    });
+
+    const legend = document.getElementById('attack-legend');
+    legend.innerHTML = rawChart.labels.map((l, i) =>
+      `<div style="display:flex;align-items:center;gap:6px;margin-bottom:4px;font-size:11px">
+        <div style="width:10px;height:10px;border-radius:2px;background:${safeColor(rawChart.colors[i])};flex-shrink:0"></div>
+        <span style="color:var(--text)">${escapeHTML(l)}</span>
+        <span style="color:var(--muted);margin-left:auto">${escapeHTML(rawChart.values[i])}</span>
+      </div>`
+    ).join('') || '<div style="color:var(--muted);font-size:12px;text-align:center">Belum ada data</div>';
+  }
+
+  // ─── CLOCK ────────────────────────────────────────────────────────────────
+  function updateClock() {
+    const now = new Date();
+    document.getElementById('clock').textContent =
+      now.toISOString().replace('T',' ').slice(0,19);
+  }
+  setInterval(updateClock, 1000);
+
+  const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
+
+  function postWithCsrf(url, options = {}) {
+    const headers = new Headers(options.headers || {});
+    headers.set('X-CSRF-Token', csrfToken);
+    return fetch(url, { ...options, headers });
+  }
+
+  function escapeHTML(value) {
+    return String(value ?? '').replace(/[&<>"']/g, character => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    })[character]);
+  }
+
+  function safeColor(value) {
+    return /^#[0-9a-f]{6}$/i.test(value || '') ? value : '#6b7280';
+  }
+
+  // ─── POLLING ──────────────────────────────────────────────────────────────
+  async function pollSummary() {
+    try {
+      const r    = await fetch('/api/summary');
+      const data = await r.json();
+      document.getElementById('st-analyzed').textContent  = data.total_analyzed;
+      document.getElementById('st-anomalies').textContent = data.total_anomalies;
+      document.getElementById('st-normal').textContent    = data.total_normal || 0;
+      document.getElementById('st-blocked').textContent   = data.total_blocked;
+      document.getElementById('st-pending').textContent   = data.total_pending || 0;
+      document.getElementById('blocked-count').textContent = Object.keys(data.blocked_ips || {}).length;
+      document.getElementById('pending-count').textContent = Object.keys(data.pending_ips || {}).length;
+
+      const rate = data.total_analyzed > 0
+        ? (data.total_anomalies / data.total_analyzed * 100).toFixed(1) + '%'
+        : '0%';
+      document.getElementById('st-rate').textContent = rate;
+    } catch {}
+  }
+  setInterval(pollSummary, 5000);
+
+  // ─── LOAD ALERTS ──────────────────────────────────────────────────────────
+  async function loadAlerts() {
+    const r    = await fetch('/api/alerts');
+    const data = await r.json();
+    const list = document.getElementById('alert-list');
+    if (!data.length) {
+      list.innerHTML = '<div class="empty">Belum ada alert.</div>';
+      return;
+    }
+
+    const actionLabel = {
+      'block':      '<span class="alert-badge block">ISOLASI OTOMATIS</span>',
+      'pending':    '<span class="alert-badge pending">TINJAU</span>',
+      'alert_only': '<span class="alert-badge alert_only">ALERT</span>',
+    };
+
+    list.innerHTML = data.map(a => `
+      <div class="alert-item">
+        <div class="alert-dot" style="background:${safeColor(a.color)};margin-top:5px"></div>
+        <div class="alert-meta">
+          <div class="alert-type" style="color:${safeColor(a.color)}">${escapeHTML(a.attack_type)}</div>
+          <div class="alert-detail">${escapeHTML(a.src_ip)}${a.mitre ? ' · <span class="mitre-tag">'+escapeHTML(a.mitre)+'</span>' : ''}</div>
+          ${a.confidence ? `<div class="alert-detail" style="margin-top:2px">Keyakinan: ${escapeHTML(a.confidence)}% · IF Score: ${escapeHTML(a.if_score ?? '-')}</div>` : ''}
+        </div>
+        <div style="text-align:right">
+          ${actionLabel[a.action] || '<span class="alert-badge">ANOMALI</span>'}
+          <div class="alert-time" style="margin-top:4px">${escapeHTML((a.timestamp||'').slice(0,19).replace('T',' '))}</div>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  // ─── PENDING ACTIONS ──────────────────────────────────────────────────────
+  async function blockFromPending(ip, reason) {
+    // Block IP
+    const blockResponse = await postWithCsrf('/api/block-ip', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ ip, reason })
+    });
+    const blockResult = await blockResponse.json();
+    if (!blockResponse.ok || !blockResult.success) {
+      toast(blockResult.message || 'Gagal menerapkan blokir', 'error');
+      return;
+    }
+    // Hapus dari pending
+    await postWithCsrf('/api/ignore-pending', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ ip })
+    });
+    toast(blockResult.message, 'success');
+    setTimeout(() => location.reload(), 800);
+  }
+
+  async function ignorePending(ip) {
+    await postWithCsrf('/api/ignore-pending', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ ip })
+    });
+    toast(`IP ${ip} diabaikan dari pending`, 'info');
+    setTimeout(() => location.reload(), 800);
+  }
+
+  // ─── BLOCK / UNBLOCK ──────────────────────────────────────────────────────
+  async function blockIPManual() {
+    const ip     = document.getElementById('block-ip-input').value.trim();
+    const reason = document.getElementById('block-reason-input').value.trim() || 'Manual Block';
+    if (!ip) { toast('Masukkan IP terlebih dahulu', 'error'); return; }
+    const r    = await postWithCsrf('/api/block-ip', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ ip, reason })
+    });
+    const data = await r.json();
+    toast(data.message || 'Gagal menerapkan blokir', data.success ? 'success' : 'error');
+    if (!data.success) return;
+    document.getElementById('block-ip-input').value   = '';
+    document.getElementById('block-reason-input').value = '';
+    setTimeout(pollSummary, 500);
+  }
+
+  async function unblockIP(ip) {
+    const r    = await postWithCsrf('/api/unblock-ip', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ ip })
+    });
+    const data = await r.json();
+    toast(data.message || 'Gagal membatalkan blokir', data.success ? 'info' : 'error');
+    if (!data.success) return;
+    setTimeout(() => location.reload(), 800);
+  }
+
+  // ─── ZTA POLICY ───────────────────────────────────────────────────────────
+  async function applyZTAPolicy() {
+    toast('Menerapkan ZTA least-privilege policy...', 'info');
+    const r    = await postWithCsrf('/api/apply-zta-policy', { method: 'POST' });
+    const data = await r.json();
+    toast(data.success
+          ? `✅ Policy diterapkan ke ${data.instances_applied} instance.`
+                       : `❌ Gagal: ${data.message}`,
+          data.success ? 'success' : 'error');
+  }
+
+  // ─── RELOAD MODELS ────────────────────────────────────────────────────────
+  async function reloadModels() {
+    toast('Memuat ulang model ML...', 'info');
+    const r    = await postWithCsrf('/api/reload-models', { method: 'POST' });
+    const data = await r.json();
+    toast(data.message, data.success ? 'success' : 'error');
+  }
+
+  // ─── DETECT MANUAL ────────────────────────────────────────────────────────
+  async function detectManual() {
+    const raw = document.getElementById('manual-features').value.trim();
+    const ip  = document.getElementById('manual-src-ip').value.trim();
+    const resultEl = document.getElementById('manual-result');
+    if (!ip) {
+      toast('Masukkan IP sumber trafik agar hasil deteksi tidak memakai IP pengganti.', 'error');
+      document.getElementById('manual-src-ip').focus();
+      return;
+    }
+    let features;
+    try { features = JSON.parse(raw || '{}'); }
+    catch { toast('Format JSON tidak valid!', 'error'); return; }
+
+    resultEl.innerHTML = '<div style="color:var(--muted);font-size:12px">Menganalisis...</div>';
+    const r    = await postWithCsrf('/api/detect', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ features, src_ip: ip })
+    });
+    const data = await r.json();
+
+    const actionColors = {
+      'block': 'var(--red)', 'pending': 'var(--yellow)', 'alert_only': 'var(--blue)'
+    };
+    const borderColor = data.is_anomaly
+      ? (actionColors[data.action] || 'var(--red)')
+      : 'var(--green)';
+
+    resultEl.innerHTML = `
+      <div style="border:1px solid ${borderColor};border-radius:8px;padding:12px;background:var(--bg3)">
+        <div style="color:${safeColor(data.color)};font-weight:700;font-size:13px;margin-bottom:6px">
+          ${data.is_anomaly ? '⚠️' : '✅'} ${escapeHTML(data.attack_type)}
+        </div>
+        <div style="font-size:11px;color:var(--muted);font-family:var(--font-mono)">
+          ${data.is_anomaly
+            ? `Keyakinan: ${escapeHTML(data.confidence)}% · Tindakan: ${escapeHTML(data.action)} · IF Score: ${escapeHTML(data.if_score)}`
+            : `Trafik normal (IF Score: ${escapeHTML(data.if_score)})`}
+        </div>
+        ${data.action === 'block'
+          ? `<div style="margin-top:6px;color:${data.openstack_synced ? 'var(--green)' : 'var(--red)'}">
+              Enforcement OpenStack: ${data.openstack_synced ? 'berhasil' : 'gagal'}
+            </div>`
+          : ''}
+        ${data.mitre ? `<div style="margin-top:6px"><span class="mitre-tag">${escapeHTML(data.mitre)}</span></div>` : ''}
+      </div>`;
+  }
+
+  // ─── UPLOAD CSV ───────────────────────────────────────────────────────────
+  async function uploadCSV(input) {
+    const file = input.files[0];
+    if (!file) return;
+    const resultEl = document.getElementById('upload-result');
+    resultEl.innerHTML = '<div style="color:var(--muted);font-size:12px">⏳ Menganalisis CSV...</div>';
+
+    const formData = new FormData();
+    formData.append('file', file);
+    const r    = await postWithCsrf('/api/upload-csv', { method: 'POST', body: formData });
+    const data = await r.json();
+
+    if (data.success) {
+      resultEl.innerHTML = `
+        <div style="border:1px solid var(--green);border-radius:8px;padding:12px;background:var(--bg3)">
+          <div style="color:var(--green);font-weight:600;margin-bottom:6px">✅ Analisis Selesai</div>
+          <div style="font-size:12px">
+            Total: <strong>${data.total_analyzed}</strong> ·
+            Anomali: <strong style="color:var(--red)">${data.total_anomalies}</strong>
+          </div>
+          ${data.anomalies.length > 0 ? `
+          <div style="margin-top:8px;font-size:11px;color:var(--muted)">
+            ${data.anomalies.slice(0,5).map(a =>
+              `<div>${escapeHTML(a.attack_type)} — ${escapeHTML(a.src_ip)} (${escapeHTML(a.confidence)}%) [${escapeHTML(a.action)}]</div>`
+            ).join('')}
+            ${data.anomalies.length > 5 ? `<div>... dan ${data.anomalies.length-5} lainnya</div>` : ''}
+          </div>` : ''}
+          ${data.openstack_sync_failures?.length
+            ? `<div style="margin-top:8px;color:var(--yellow)">OpenStack gagal menerapkan blokir untuk ${data.openstack_sync_failures.length} IP.</div>`
+            : ''}
+        </div>`;
+      toast(
+        data.openstack_sync_failures?.length
+          ? `Analisis selesai, tetapi ${data.openstack_sync_failures.length} blokir gagal diterapkan di OpenStack`
+          : `${data.total_anomalies} anomali ditemukan dari ${data.total_analyzed} flow`,
+        data.openstack_sync_failures?.length ? 'warning' : 'success'
+      );
+    } else {
+      resultEl.innerHTML = `<div style="color:var(--red);font-size:12px">❌ ${escapeHTML(data.message)}</div>`;
+      toast('Gagal upload CSV', 'error');
+    }
+    input.value = '';
+  }
+
+  // ─── TOAST ────────────────────────────────────────────────────────────────
+  function toast(msg, type = 'info') {
+    const el = document.createElement('div');
+    el.className = `toast ${type}`;
+    el.textContent = msg;
+    document.getElementById('toast-container').appendChild(el);
+    setTimeout(() => el.remove(), 4000);
+  }
+
+  // ─── INIT ─────────────────────────────────────────────────────────────────
+  document.addEventListener('DOMContentLoaded', () => {
+    initChart();
+    updateClock();
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,82 @@
+{
+  "if_threshold": -0.15767,
+  "rf_confidence_auto_block": 0.8,
+  "rf_confidence_pending_review": 0.6,
+
+  "feature_columns": [
+    "Header_Length",
+    "Protocol Type",
+    "Time_To_Live",
+    "Rate",
+    "fin_flag_number",
+    "syn_flag_number",
+    "rst_flag_number",
+    "psh_flag_number",
+    "ack_flag_number",
+    "ece_flag_number",
+    "cwr_flag_number",
+    "HTTP",
+    "HTTPS",
+    "DNS",
+    "Telnet",
+    "SMTP",
+    "SSH",
+    "IRC",
+    "TCP",
+    "DHCP",
+    "ARP",
+    "ICMP",
+    "IGMP",
+    "Tot sum",
+    "Min",
+    "Max",
+    "IAT",
+    "Number",
+    "Variance"
+  ],
+
+  "dropped_features": [
+    "ack_count",
+    "syn_count",
+    "fin_count",
+    "rst_count",
+    "UDP",
+    "IPv",
+    "LLC",
+    "AVG",
+    "Std",
+    "Tot size"
+  ],
+
+  "label_mapping": {
+    "BENIGN": "Benign",
+    "VULNERABILITYSCAN": "Reconnaissance",
+    "RECON-HOSTDISCOVERY": "Reconnaissance",
+    "RECON-OSSCAN": "Reconnaissance",
+    "RECON-PORTSCAN": "Reconnaissance",
+    "RECON-PINGSWEEP": "Reconnaissance",
+    "MITM-ARPSPOOFING": "Spoofing",
+    "DNS_SPOOFING": "Spoofing",
+    "DICTIONARYBRUTEFORCE": "Brute Force",
+    "BROWSERHIJACKING": "Web-Based",
+    "COMMANDINJECTION": "Web-Based",
+    "SQLINJECTION": "Web-Based",
+    "XSS": "Web-Based",
+    "BACKDOOR_MALWARE": "Web-Based",
+    "UPLOADING_ATTACK": "Web-Based"
+  },
+
+  "attack_classes": [
+    "Reconnaissance",
+    "Spoofing",
+    "Brute Force",
+    "Web-Based"
+  ],
+
+  "rf_class_order": [
+    "Brute Force",
+    "Reconnaissance",
+    "Spoofing",
+    "Web-Based"
+  ]
+}

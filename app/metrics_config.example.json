@@ -1,0 +1,15 @@
+{
+  "_petunjuk": "Salin file ini menjadi metrics_config.json, lalu ganti path CSV, scenario, dan ground_truth sesuai data evaluasi lokal.",
+  "entries": [
+    {
+      "file": "/path/to/normal_traffic.csv",
+      "scenario": "Normal Traffic",
+      "ground_truth": "Benign"
+    },
+    {
+      "file": "/path/to/attack_traffic.csv",
+      "scenario": "Nmap Scanning",
+      "ground_truth": "Reconnaissance"
+    }
+  ]
+}
